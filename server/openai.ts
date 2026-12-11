@@ -285,3 +285,17 @@ ${exclusions.length ? exclusions.join("\n") : "None yet"}`;
     region: parsed.region.trim(),
   };
 }
+
+
+// Transcribe the actual saved narration; never synthesize audio again for alignment.
+export async function transcribeNarration(buffer: Buffer): Promise<{text: string; timestamps: {word:string;start:number;end:number}[]}> {
+  const response = await openai.audio.transcriptions.create({
+    file: new File([new Uint8Array(buffer)], "narration.mp3", {type:"audio/mpeg"}),
+    model: process.env.OPENAI_TRANSCRIPTION_MODEL?.trim() || "whisper-1",
+    response_format: "verbose_json",
+    timestamp_granularities: ["word"],
+  } as any);
+  const data = response as any;
+  const timestamps = (Array.isArray(data.words) ? data.words : []).filter((w:any) => typeof w.word === "string" && w.word.trim() && Number.isFinite(w.start) && Number.isFinite(w.end) && w.start >= 0 && w.end >= w.start);
+  return {text: typeof data.text === "string" ? data.text : "", timestamps};
+}

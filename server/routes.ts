@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { generateCityContent, generateImageUrl, textToSpeech } from "./openai";
+import { generateCityContent, generateImageUrl, textToSpeech, transcribeNarration } from "./openai";
 import { generateTomorrowsCity, autoPublishScheduledCities } from "./scheduler";
 import { insertCitySchema, insertCityContentSchema, insertTravelPlanSchema, pushSubscriptions } from "@shared/schema";
 import { z } from "zod";
@@ -242,13 +242,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const city = await storage.getCityById(cityId);
       if (!city) return res.status(404).json({ message: "City not found" });
 
-      // Return cached audio instantly
-      if ((city as any).audioUrl) {
-        const base64Data = ((city as any).audioUrl as string).replace('data:audio/mpeg;base64,', '');
-        const buffer = Buffer.from(base64Data, 'base64');
-        res.set('Content-Type', 'audio/mpeg');
-        res.set('Content-Length', buffer.length.toString());
+      const wantsTranscript = req.query.transcript === "1";
+      res.set("Cache-Control", "no-store");
+      const cachedAudio = city.audioUrl;
+      if (cachedAudio && !wantsTranscript) {
+        const buffer = Buffer.from(cachedAudio.replace(/^data:audio\/mpeg;base64,/, ""), "base64");
+        res.set("Content-Type", "audio/mpeg");
         return res.send(buffer);
+      }
+      if (cachedAudio && city.audioText && Array.isArray(city.audioTimestamps) && city.audioTimestamps.length > 0) {
+        return res.json({audioBase64: cachedAudio.replace(/^data:audio\/mpeg;base64,/, ""), text: city.audioText, timestamps: city.audioTimestamps});
       }
 
       // Build narration text from city + content
@@ -267,17 +270,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...contentParts,
       ].filter(Boolean).join('\n\n');
 
-      // Generate TTS audio
-      console.log(`[TTS] Generating audio for ${city.name} (${cityId})`);
-      const audioBuffer = await textToSpeech(fullText);
-
-      // Cache as base64
-      const base64 = `data:audio/mpeg;base64,${audioBuffer.toString('base64')}`;
-      await storage.updateCity(cityId, { audioUrl: base64 } as any);
-
-      res.set('Content-Type', 'audio/mpeg');
-      res.set('Content-Length', audioBuffer.length.toString());
-      res.send(audioBuffer);
+      const audioBuffer = cachedAudio
+        ? Buffer.from(cachedAudio.replace(/^data:audio\/mpeg;base64,/, ""), "base64")
+        : await textToSpeech(fullText);
+      if (!audioBuffer.length) throw new Error("Narration is empty");
+      const audioBase64 = audioBuffer.toString("base64");
+      if (!cachedAudio) {
+        await storage.updateCity(cityId, {audioUrl: "data:audio/mpeg;base64," + audioBase64, audioText: null, audioTimestamps: null});
+      }
+      if (!wantsTranscript) {
+        res.set("Content-Type", "audio/mpeg");
+        return res.send(audioBuffer);
+      }
+      let text = fullText;
+      let timestamps: {word:string;start:number;end:number}[] = [];
+      try {
+        const result = await transcribeNarration(audioBuffer);
+        text = result.text || fullText;
+        timestamps = result.timestamps;
+        if (timestamps.length) {
+          await storage.updateCity(cityId, {audioText: text, audioTimestamps: timestamps});
+        }
+      } catch {
+        console.warn("[TTS] Transcript alignment unavailable; serving narration script without highlighting");
+        timestamps = [];
+      }
+      return res.json({audioBase64, text, timestamps});
     } catch (error: any) {
       console.error('[TTS] Error:', error.message);
       res.status(500).json({ message: error.message || 'TTS generation failed' });

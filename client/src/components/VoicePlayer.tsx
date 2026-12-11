@@ -5,7 +5,7 @@ import { Play, Pause, Square, Radio, Volume2, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
 const ADMIN_EMAIL = "wordofday2025@gmail.com";
-const TUNE_IN_URL = "https://eacd.us";
+const TUNE_IN_URL = "https://fstv.felixplatforms.com/";
 
 function getSecsUntil10amET(): number {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -18,7 +18,7 @@ function getSecsUntil10amET(): number {
   const get = (t: string) =>
     parseInt(parts.find((p) => p.type === t)?.value || "0");
   const nowSecs = get("hour") * 3600 + get("minute") * 60 + get("second");
-  const targetSecs = 14 * 3600; // 2:00 PM ET
+  const targetSecs = 20 * 3600; // 8:00 PM ET
   return nowSecs <= targetSecs ? targetSecs - nowSecs : -1;
 }
 
@@ -147,14 +147,14 @@ export function VoicePlayer({ cityId }: VoicePlayerProps) {
               Hear This City Read Live
             </p>
             <p className="text-xs text-muted-foreground">
-              Tune in every day at <strong>2pm EST</strong> on{" "}
+              Tune in every day at <strong>8pm EST</strong> on{" "}
               <a
                 href={TUNE_IN_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-primary underline underline-offset-2"
               >
-                eacd.us
+                fstv.felixplatforms.com
               </a>
             </p>
           </div>
@@ -175,7 +175,7 @@ export function VoicePlayer({ cityId }: VoicePlayerProps) {
           <div className="flex flex-wrap items-center gap-2 ml-auto">
             {audioState === "idle" && secsLeft > 300 && (
               <span className="text-xs text-muted-foreground">
-                Auto-plays at 2:00 PM ET
+                Auto-plays at 8:00 PM ET
               </span>
             )}
             {audioState === "idle" && secsLeft > 0 && secsLeft <= 300 && (

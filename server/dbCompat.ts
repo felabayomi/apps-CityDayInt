@@ -18,7 +18,9 @@ export async function ensureCityDayIntCompatibility() {
 
             await pool.query(`
         ALTER TABLE cities
-          ADD COLUMN IF NOT EXISTS app_scope varchar
+          ADD COLUMN IF NOT EXISTS app_scope varchar,
+          ADD COLUMN IF NOT EXISTS audio_timestamps jsonb,
+          ADD COLUMN IF NOT EXISTS audio_text text
       `);
 
             await pool.query(`

@@ -1,6 +1,9 @@
 import OpenAI from "openai";
 
-// the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
+// Configurable models, shared across the international AI integration.
+const textModel = process.env.OPENAI_TEXT_MODEL?.trim() || "gpt-6-luna";
+const audioModel = process.env.OPENAI_AUDIO_MODEL?.trim() || "gpt-audio-1.5";
+const imageModel = process.env.OPENAI_IMAGE_MODEL?.trim() || "gpt-image-2.6-flare";
 const openai = new OpenAI({ 
   apiKey: process.env.OPENAI_API_KEY || process.env.VITE_OPENAI_API_KEY || "default_key" 
 });
@@ -27,7 +30,7 @@ export async function textToSpeech(text: string): Promise<Buffer> {
   const buffers: Buffer[] = [];
   for (const chunk of chunks) {
     const response = await (openai.chat.completions.create as any)({
-      model: "gpt-audio",
+      model: audioModel,
       modalities: ["text", "audio"],
       audio: { voice: "onyx", format: "mp3" },
       messages: [
@@ -36,6 +39,7 @@ export async function textToSpeech(text: string): Promise<Buffer> {
       ],
     });
     const audioData: string = response.choices[0]?.message?.audio?.data ?? "";
+    if (!audioData) throw new Error("Audio model returned no narration");
     buffers.push(Buffer.from(audioData, "base64"));
   }
   return Buffer.concat(buffers);
@@ -98,7 +102,7 @@ Format the response as JSON with this exact structure:
 Ensure the tone is enthusiastic yet informative — the kind of content that makes someone want to book a flight immediately.`;
 
     const response = await openai.chat.completions.create({
-      model: "gpt-4o",
+      model: textModel,
       messages: [
         {
           role: "system",
@@ -110,7 +114,7 @@ Ensure the tone is enthusiastic yet informative — the kind of content that mak
         }
       ],
       response_format: { type: "json_object" },
-      max_tokens: 1500,
+      max_completion_tokens: 6000,
     });
 
     const choice = response.choices[0];
@@ -137,14 +141,16 @@ Ensure the tone is enthusiastic yet informative — the kind of content that mak
 export async function generateImageUrl(imagePrompt: string): Promise<string> {
   try {
     const response = await openai.images.generate({
-      model: "dall-e-3",
+      model: imageModel,
       prompt: imagePrompt,
       n: 1,
       size: "1024x1024",
-      quality: "standard",
+      quality: "medium",
     });
 
-    return response.data[0].url || '';
+    const encoded = response.data?.[0]?.b64_json;
+    if (!encoded) throw new Error("Image response missing base64 data");
+    return `data:image/png;base64,${encoded}`;
   } catch (error) {
     console.error("Error generating image:", error);
     // Return a fallback Unsplash URL based on the prompt keywords
@@ -156,7 +162,7 @@ export async function generateImageUrl(imagePrompt: string): Promise<string> {
 export async function analyzeCityImage(base64Image: string): Promise<string> {
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-4o",
+      model: textModel,
       messages: [
         {
           role: "user",
@@ -174,7 +180,7 @@ export async function analyzeCityImage(base64Image: string): Promise<string> {
           ],
         },
       ],
-      max_tokens: 300,
+      max_completion_tokens: 2000,
     });
 
     return response.choices[0].message.content || "Unable to analyze image";
@@ -228,7 +234,7 @@ ALREADY FEATURED - DO NOT SELECT:
 ${exclusions.length ? exclusions.join("\n") : "None yet"}`;
 
   const response = await openai.chat.completions.create({
-    model: "gpt-4o",
+    model: textModel,
     messages: [
       {
         role: "system",
@@ -238,7 +244,6 @@ ${exclusions.length ? exclusions.join("\n") : "None yet"}`;
       { role: "user", content: prompt },
     ],
     response_format: { type: "json_object" },
-    temperature: 1,
   });
 
   const raw = response.choices[0]?.message?.content;

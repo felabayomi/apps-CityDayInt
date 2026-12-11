@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Globe, Search, MapPin, Calendar, ArrowRight } from "lucide-react";
+import { Globe, Search, MapPin, Calendar, ArrowRight, ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { useLocation } from "wouter";
 
@@ -38,6 +38,10 @@ export default function Archive() {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="mb-8">
+        <Button variant="outline" size="sm" className="mb-4" onClick={() => setLocation("/")} data-testid="button-archive-home">
+          <ArrowLeft className="w-4 h-4 mr-2" aria-hidden="true" />
+          Back to Home
+        </Button>
         <h1 className="text-3xl font-bold text-foreground mb-2">City Archive</h1>
         <p className="text-muted-foreground">Every city we've featured — browse, discover, get inspired.</p>
       </div>
